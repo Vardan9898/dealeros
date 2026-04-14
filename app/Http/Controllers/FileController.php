@@ -15,7 +15,7 @@ class FileController extends Controller
 
         foreach ($files as $file) {
             $path = $file->storeAs(
-                "private/cars/{$stockId}/{$subfolder}",
+                "cars/{$stockId}/{$subfolder}",
                 $file->getClientOriginalName()
             );
             $paths[] = $path;
@@ -26,7 +26,7 @@ class FileController extends Controller
 
     public function listFiles($stockId, $subfolder)
     {
-        $dir = "private/cars/{$stockId}/{$subfolder}";
+        $dir = "cars/{$stockId}/{$subfolder}";
         $files = Storage::files($dir);
         $result = [];
         foreach ($files as $file) {
@@ -42,7 +42,7 @@ class FileController extends Controller
 
     public function serve($stockId, $subfolder, $filename)
     {
-        $path = "private/cars/{$stockId}/{$subfolder}/{$filename}";
+        $path = "cars/{$stockId}/{$subfolder}/{$filename}";
         if (!Storage::exists($path)) {
             return response()->json(['error' => 'File not found'], 404);
         }

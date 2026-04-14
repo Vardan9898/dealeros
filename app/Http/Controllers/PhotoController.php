@@ -24,7 +24,7 @@ class PhotoController extends Controller
         $maxOrder = VehiclePhoto::where('stock_id', $stockId)->max('sort_order') ?? -1;
 
         foreach ($files as $file) {
-            $path = $file->store("private/cars/{$stockId}/Photos");
+            $path = $file->store("cars/{$stockId}/Photos");
             $photos[] = VehiclePhoto::create([
                 'stock_id' => $stockId,
                 'file_path' => $path,

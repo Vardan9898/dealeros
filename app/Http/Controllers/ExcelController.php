@@ -244,7 +244,7 @@ class ExcelController extends Controller
 
         $dirs = ['Photos', 'Documents', 'ServiceHistory', 'MOT', 'Purchase', 'Sale', 'Delivery', 'Collection'];
         foreach ($dirs as $dir) {
-            \Storage::makeDirectory("private/cars/{$stockId}/{$dir}");
+            \Storage::makeDirectory("cars/{$stockId}/{$dir}");
         }
     }
 

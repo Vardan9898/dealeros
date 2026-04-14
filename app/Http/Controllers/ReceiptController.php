@@ -32,8 +32,8 @@ class ReceiptController extends Controller
 
         if ($request->hasFile('image')) {
             $path = $stockId
-                ? $request->file('image')->store("private/cars/{$stockId}/Documents")
-                : $request->file('image')->store('private/receipts');
+                ? $request->file('image')->store("cars/{$stockId}/Documents")
+                : $request->file('image')->store('receipts');
             $data['image_path'] = $path;
         }
 

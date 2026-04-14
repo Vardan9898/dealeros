@@ -68,7 +68,7 @@ class VehicleController extends Controller
         // Create folder structure
         $dirs = ['Photos', 'Documents', 'ServiceHistory', 'MOT', 'Purchase', 'Sale', 'Delivery', 'Collection'];
         foreach ($dirs as $dir) {
-            Storage::makeDirectory("private/cars/{$stockId}/{$dir}");
+            Storage::makeDirectory("cars/{$stockId}/{$dir}");
         }
 
         return response()->json($vehicle->load('investor'), 201);
@@ -155,7 +155,7 @@ class VehicleController extends Controller
     public function destroy($stockId)
     {
         $vehicle = Vehicle::findOrFail($stockId);
-        Storage::deleteDirectory("private/cars/{$stockId}");
+        Storage::deleteDirectory("cars/{$stockId}");
         $vehicle->delete();
         return response()->json(['success' => true]);
     }
