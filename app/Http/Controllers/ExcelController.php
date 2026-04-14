@@ -160,7 +160,7 @@ class ExcelController extends Controller
 
         $file = $request->file('file');
         $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getPathname());
-        $imported = ['inserted' => 0, 'updated' => 0, 'errors' => []];
+        $imported = ['vehicles_inserted' => 0, 'vehicles_updated' => 0, 'investors_updated' => 0, 'expenses_inserted' => 0, 'errors' => []];
 
         foreach ($spreadsheet->getSheetNames() as $sheetName) {
             $sheet = $spreadsheet->getSheetByName($sheetName);
@@ -168,30 +168,122 @@ class ExcelController extends Controller
             if (count($data) < 2) continue;
 
             $headers = $data[1];
-            for ($row = 2; $row <= count($data); $row++) {
-                $rowData = [];
-                foreach ($headers as $col => $header) {
-                    if ($header) $rowData[trim($header)] = $data[$row][$col] ?? null;
-                }
-                if (empty(array_filter($rowData))) continue;
+            $sheetLower = strtolower($sheetName);
 
-                $plate = $rowData['Number Plate'] ?? $rowData['Plate Number'] ?? null;
-                if (!$plate) continue;
-                $plate = strtoupper(str_replace(' ', '', $plate));
+            // Route to correct handler based on sheet name
+            if (str_contains($sheetLower, 'investor') || str_contains($sheetLower, 'budget')) {
+                $imported['investors_updated'] += $this->importInvestorSheet($headers, $data);
+            } elseif (str_contains($sheetLower, 'expense')) {
+                $imported['expenses_inserted'] += $this->importExpenseSheet($headers, $data);
+            } else {
+                // Stock or Sold vehicle sheets
+                for ($row = 2; $row <= count($data); $row++) {
+                    $rowData = [];
+                    foreach ($headers as $col => $header) {
+                        if ($header) $rowData[trim($header)] = $data[$row][$col] ?? null;
+                    }
+                    if (empty(array_filter($rowData))) continue;
 
-                $existing = Vehicle::whereRaw("UPPER(REPLACE(plate, ' ', '')) = ?", [$plate])->first();
+                    // Match by Stock ID first, then by plate
+                    $stockId = $rowData['Stock ID'] ?? null;
+                    $plate = $rowData['Number Plate'] ?? $rowData['Plate Number'] ?? null;
+                    if (!$plate && !$stockId) continue;
 
-                if ($existing) {
-                    $this->updateVehicleFromRow($existing, $rowData, $sheetName);
-                    $imported['updated']++;
-                } else {
-                    $this->createVehicleFromRow($rowData, $sheetName);
-                    $imported['inserted']++;
+                    $existing = null;
+                    if ($stockId) {
+                        $existing = Vehicle::find($stockId);
+                    }
+                    if (!$existing && $plate) {
+                        $plate = strtoupper(str_replace(' ', '', $plate));
+                        $existing = Vehicle::whereRaw("UPPER(REPLACE(plate, ' ', '')) = ?", [$plate])->first();
+                    }
+
+                    if ($existing) {
+                        $this->updateVehicleFromRow($existing, $rowData, $sheetName);
+                        $imported['vehicles_updated']++;
+                    } else {
+                        $this->createVehicleFromRow($rowData, $sheetName);
+                        $imported['vehicles_inserted']++;
+                    }
                 }
             }
         }
 
         return response()->json($imported);
+    }
+
+    private function importInvestorSheet($headers, $data)
+    {
+        $count = 0;
+        for ($row = 2; $row <= count($data); $row++) {
+            $rowData = [];
+            foreach ($headers as $col => $header) {
+                if ($header) $rowData[trim($header)] = $data[$row][$col] ?? null;
+            }
+            if (empty(array_filter($rowData))) continue;
+
+            $name = $rowData['Investors'] ?? $rowData['Investor'] ?? $rowData['Name'] ?? null;
+            if (!$name) continue;
+
+            $investor = Investor::where('name', $name)->first();
+            if (!$investor) {
+                $investor = Investor::create(['name' => $name]);
+                $safeName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $name);
+                \Storage::makeDirectory("investors/{$safeName}/Invoices");
+            }
+
+            $updates = [];
+            if (isset($rowData['Initial Balance'])) $updates['initial_balance'] = floatval($rowData['Initial Balance']);
+            if (isset($rowData['Capital Returned'])) $updates['capital_returned'] = floatval($rowData['Capital Returned']);
+            if (isset($rowData['Total Balance'])) $updates['total_balance'] = floatval($rowData['Total Balance']);
+            if (isset($rowData['Purchased'])) $updates['purchased'] = floatval($rowData['Purchased']);
+            if (isset($rowData['Total Profit (since Nov-25)'])) $updates['total_profit'] = floatval($rowData['Total Profit (since Nov-25)']);
+            if (isset($rowData['Available'])) $updates['available'] = floatval($rowData['Available']);
+            if (!empty($updates)) {
+                $investor->update($updates);
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    private function importExpenseSheet($headers, $data)
+    {
+        $count = 0;
+        for ($row = 2; $row <= count($data); $row++) {
+            $rowData = [];
+            foreach ($headers as $col => $header) {
+                if ($header) $rowData[trim($header)] = $data[$row][$col] ?? null;
+            }
+            if (empty(array_filter($rowData))) continue;
+
+            $amount = floatval($rowData['Amount'] ?? 0);
+            if (!$amount) continue;
+
+            $attrs = [
+                'month' => $rowData['Month'] ?? date('Y-m-01'),
+                'category' => $rowData['Category'] ?? 'Other',
+                'description' => $rowData['From'] ?? $rowData['Description'] ?? '',
+                'amount' => $amount,
+                'direction' => 'out',
+            ];
+            // Dedup: skip if matching expense already exists
+            $exists = Expense::where('month', $attrs['month'])
+                ->where('category', $attrs['category'])
+                ->where('description', $attrs['description'])
+                ->where('amount', $attrs['amount'])
+                ->where('direction', 'out')
+                ->exists();
+            if ($exists) continue;
+
+            Expense::create(array_merge($attrs, [
+                'paid_by' => $rowData['Paid By'] ?? '',
+                'notes' => $rowData['Notes'] ?? '',
+                'stock_id' => $rowData['Stock ID'] ?? null,
+            ]));
+            $count++;
+        }
+        return $count;
     }
 
     private function updateVehicleFromRow($vehicle, $row, $sheet)
@@ -202,9 +294,26 @@ class ExcelController extends Controller
         if (isset($row['Source'])) $updates['source'] = $row['Source'];
         if (isset($row['Notes'])) $updates['notes'] = $row['Notes'];
         if (isset($row['Status'])) $updates['status'] = $row['Status'];
+        if (isset($row['Price'])) $updates['purchase_price'] = floatval($row['Price']);
+        if (isset($row['Reconditioning'])) $updates['recon_cost'] = floatval($row['Reconditioning']);
         if (isset($row['Sold'])) $updates['sold_price'] = floatval($row['Sold']);
         if (isset($row['Date Sold'])) $updates['date_sold'] = $row['Date Sold'];
+        if (isset($row['Date Acquired'])) $updates['date_acquired'] = $row['Date Acquired'];
         if (isset($row['Total Profit'])) $updates['profit'] = floatval($row['Total Profit']);
+        if (isset($row['Days to Sell'])) $updates['days_in_stock'] = intval($row['Days to Sell']);
+        if (isset($row['Platform'])) $updates['platform'] = $row['Platform'];
+        if (isset($row['Invoice Number'])) $updates['invoice_number'] = $row['Invoice Number'];
+        if (isset($row['Customer Name'])) $updates['customer_name'] = $row['Customer Name'];
+        if (isset($row['Warranty'])) $updates['warranty'] = $row['Warranty'];
+        if (isset($row['AutoGuard Number'])) $updates['autoguard'] = $row['AutoGuard Number'];
+
+        // Handle investor name change
+        $investorName = $row['MP/Investor Name'] ?? $row['Investor/MP'] ?? null;
+        if ($investorName) {
+            $inv = Investor::firstOrCreate(['name' => $investorName]);
+            $updates['investor_id'] = $inv->id;
+        }
+
         if (!empty($updates)) $vehicle->update($updates);
     }
 

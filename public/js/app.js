@@ -763,6 +763,21 @@ function handleSearch(q){
 function exportStock(){window.location.href='/api/excel/export';}
 function exportSold(){window.location.href='/api/excel/export';}
 function exportFinance(){window.location.href='/api/excel/export';}
+function downloadTemplate(){window.location.href='/api/excel/template';}
+function importExcel(){
+  const inp=document.createElement('input');inp.type='file';inp.accept='.xlsx,.xls';
+  inp.onchange=async function(){
+    if(!inp.files.length)return;
+    const fd=new FormData();fd.append('file',inp.files[0]);
+    try{
+      const res=await API.upload('/excel/import',fd);
+      const msg=`Import complete!\n• Vehicles inserted: ${res.vehicles_inserted}\n• Vehicles updated: ${res.vehicles_updated}\n• Investors updated: ${res.investors_updated}\n• Expenses inserted: ${res.expenses_inserted}`;
+      alert(msg);
+      location.reload();
+    }catch(e){alert('Import failed: '+e.message);}
+  };
+  inp.click();
+}
 function dlCSV(rows,name){const csv=rows.map(r=>r.map(c=>'"'+(c||'').toString().replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);a.download=name;a.click();}
 
 

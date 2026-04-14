@@ -103,7 +103,9 @@
     <div class="sh">
       <div class="stitle">Current Stock <span style="font-size:12px;color:var(--text3);font-weight:400;" id="stock-count"></span></div>
       <div style="display:flex;gap:7px;flex-wrap:wrap;">
-        <button class="btn btn-g btn-sm" onclick="exportStock()">📊 CSV</button>
+        <button class="btn btn-g btn-sm" onclick="exportStock()">📊 Export</button>
+        <button class="btn btn-g btn-sm" onclick="importExcel()">📥 Import</button>
+        <button class="btn btn-g btn-sm" onclick="downloadTemplate()">📄 Template</button>
         <button class="btn btn-amber btn-sm" onclick="openM('addexpense')">💸 Log Cost</button>
         <button class="btn btn-p btn-sm" onclick="openM('addvehicle')">+ Add Vehicle</button>
       </div>
