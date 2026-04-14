@@ -13,7 +13,7 @@ class DashboardController extends Controller
 {
     public function index()
     {
-        $stock = Vehicle::where('status', 'In Stock')->with('investor')->get();
+        $stock = Vehicle::whereNotIn('status', ['Sold'])->with('investor')->get();
         $sold = Vehicle::where('status', 'Sold')->with('investor')->get();
         $investors = Investor::all();
         $monthly = MonthlySummary::orderBy('month')->get();

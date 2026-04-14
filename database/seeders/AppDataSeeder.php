@@ -66,13 +66,32 @@ class AppDataSeeder extends Seeder
 
         $this->command->info('Inserted ' . count($investorMap) . ' investors.');
 
-        // Helper: resolve investor name to id (returns null for empty/unknown)
-        $resolveInvestor = function (string $name) use ($investorMap): ?int {
+        // Helper: resolve investor name to id — auto-creates missing investors
+        $resolveInvestor = function (string $name) use (&$investorMap): ?int {
             $name = trim($name);
             if ($name === '') {
                 return null;
             }
-            return $investorMap[$name] ?? null;
+            if (isset($investorMap[$name])) {
+                return $investorMap[$name];
+            }
+            // Auto-create investor not in the JSON investors array
+            $id = DB::table('investors')->insertGetId([
+                'name'             => $name,
+                'initial_balance'  => 0,
+                'capital_returned' => 0,
+                'total_balance'    => 0,
+                'purchased'        => 0,
+                'total_profit'     => 0,
+                'available'        => 0,
+                'created_at'       => now(),
+                'updated_at'       => now(),
+            ]);
+            $investorMap[$name] = $id;
+            // Create investor folder
+            $safeName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $name);
+            Storage::makeDirectory("investors/{$safeName}/Invoices");
+            return $id;
         };
 
         // ---------------------------------------------------------------
@@ -98,7 +117,7 @@ class AppDataSeeder extends Seeder
                 'purchase_price' => $v['purchase_price'] ?? 0,
                 'recon_cost'     => $v['recon_cost'] ?? 0,
                 'total_cost'     => $v['total_cost'] ?? 0,
-                'status'         => 'In Stock',
+                'status'         => $v['status'] ?? 'In Stock',
                 'notes'          => $v['notes'] ?? null,
                 'days_in_stock'  => $v['days_in_stock'] ?? 0,
                 'created_at'     => now(),

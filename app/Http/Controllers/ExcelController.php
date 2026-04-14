@@ -33,7 +33,7 @@ class ExcelController extends Controller
             ];
         });
 
-        $stock = Vehicle::where('status', 'In Stock')->with('investor')->get()->map(function ($v) {
+        $stock = Vehicle::whereNotIn('status', ['Sold'])->with('investor')->get()->map(function ($v) {
             return [
                 'Month' => $v->month,
                 'Date Acquired' => $v->date_acquired,
